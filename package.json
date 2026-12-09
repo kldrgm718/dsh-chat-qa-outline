@@ -17,6 +17,7 @@
     "client.js",
     "cordis.patch.yml",
     "icon.svg",
+    "assets/icon.png",
     "docs/DETAIL.md",
     "README.md",
     "LICENSE"
