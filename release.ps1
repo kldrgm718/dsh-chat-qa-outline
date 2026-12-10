@@ -107,6 +107,19 @@ function Write-Step([string] $Text) {
     Write-Host ('== ' + $Text) -ForegroundColor Cyan
 }
 
+# Native commands write progress to stderr, and $ErrorActionPreference='Stop' turns that into a
+# terminating error. Capture both streams and judge the exit code instead.
+function Invoke-Git {
+    param([Parameter(Mandatory = $true)][string[]] $Arguments)
+    $combined = & $Git -C $PackageDir @Arguments 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        $text = ($combined | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+        throw ('git ' + ($Arguments -join ' ') + ' failed (' + $code + '): ' + [Environment]::NewLine + $text)
+    }
+    return $combined
+}
+
 Write-Host ('Package: ' + $PackageName + '@' + $Version)
 Write-Host ('Repo:    ' + $Owner + '/' + $Repo)
 
@@ -121,8 +134,12 @@ if ($SkipNpm) {
     $env:NODE_AUTH_TOKEN = $NpmToken
     try {
         Push-Location $PackageDir
-        & $NodeExe $PnpmCli publish --no-git-checks
-        if ($LASTEXITCODE -ne 0) { throw ('pnpm publish exited with ' + $LASTEXITCODE) }
+        $publishOutput = & $NodeExe $PnpmCli publish --no-git-checks 2>&1
+        $publishCode = $LASTEXITCODE
+        if ($publishCode -ne 0) {
+            $publishText = ($publishOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+            throw ('pnpm publish failed (' + $publishCode + '):' + [Environment]::NewLine + $publishText)
+        }
     } finally {
         Pop-Location
         $env:NODE_AUTH_TOKEN = $previous
@@ -162,10 +179,14 @@ if ($topics -notcontains 'dsh-plugin') {
 # ---------------------------------------------------------------- 4. push
 Write-Step '4/7 push main'
 $pushUrl = 'https://x-access-token:' + $GitHubToken + '@github.com/' + $Owner + '/' + $Repo + '.git'
-& $Git -C $PackageDir push $pushUrl 'HEAD:refs/heads/main'
-if ($LASTEXITCODE -ne 0) { throw ('git push exited with ' + $LASTEXITCODE) }
-& $Git -C $PackageDir remote remove origin 2>$null | Out-Null
-& $Git -C $PackageDir remote add origin ('https://github.com/' + $Owner + '/' + $Repo + '.git')
+Invoke-Git -Arguments @('push', $pushUrl, 'HEAD:refs/heads/main') | Out-Null
+$originUrl = 'https://github.com/' + $Owner + '/' + $Repo + '.git'
+$remotes = Invoke-Git -Arguments @('remote')
+if (@($remotes) -contains 'origin') {
+    Invoke-Git -Arguments @('remote', 'set-url', 'origin', $originUrl) | Out-Null
+} else {
+    Invoke-Git -Arguments @('remote', 'add', 'origin', $originUrl) | Out-Null
+}
 Write-Host 'pushed' -ForegroundColor Green
 
 if ($SkipPr) {
