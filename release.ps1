@@ -41,6 +41,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# Windows PowerShell 5.1 negotiates TLS 1.0/1.1 by default, which npm and the GitHub API both refuse.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls11 } catch { }
+
 $PackageDir = $PSScriptRoot
 $Git = 'C:\Program Files\Git\cmd\git.exe'
 $NodeExe = 'C:\Users\Administrator\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe'
@@ -82,9 +85,20 @@ function Invoke-GitHub {
         return Invoke-RestMethod @request
     } catch {
         $status = 0
-        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        $detail = ''
+        try {
+            $status = [int]$_.Exception.Response.StatusCode
+            $stream = $_.Exception.Response.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream)
+                $detail = $reader.ReadToEnd()
+                $reader.Dispose()
+            }
+        } catch { }
         if ($Allow404 -and $status -eq 404) { return $null }
-        throw ('GitHub ' + $Method + ' ' + $Path + ' failed (' + $status + '): ' + $_.Exception.Message)
+        $message = 'GitHub ' + $Method + ' ' + $Path + ' failed (' + $status + '): ' + $_.Exception.Message
+        if ($detail -ne '') { $message = $message + ' -> ' + $detail }
+        throw $message
     }
 }
 

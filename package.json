@@ -3,6 +3,14 @@
   "version": "0.2.0",
   "description": "Q&A outline panel for DeepSeek Harness: every turn's prompt and response in the right sidebar, searchable and copyable. · DSH 会话问答目录：右侧栏逐轮列出提问与回答，可搜索、可复制。",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kldrgm718/dsh-chat-qa-outline.git"
+  },
+  "homepage": "https://github.com/kldrgm718/dsh-chat-qa-outline",
+  "bugs": {
+    "url": "https://github.com/kldrgm718/dsh-chat-qa-outline/issues"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
